@@ -3,6 +3,11 @@
   "java.compile.nullAnalysis.mode": "automatic",
   "java.configuration.updateBuildConfiguration": "interactive",
 
+  //debug configuration
+  "debug.focusEditorOnBreak": true,
+  "debug.focusWindowOnBreak": true,
+  "debug.openDebug": "openOnDebugBreak",
+
   //jest configuration
   "jest.jestCommandLine": "npm test -- --runInBand",
   "jest.outputConfig": {

@@ -102,9 +102,9 @@ describe('RecordingService', () => {
   const mockUUID = randomUUID();
   let recordingService: RecordingService; // real providers
   let RMQ: jest.Mocked<ClientProxy>; // mock providers
-  let recordingProcessFactory;
+  let recordingProcessFactory:RecordingProcessFactory;
   let dbService: jest.Mocked<Pick<DBService, 'save'>>;
-  let mockProcess; // mock process
+  let mockProcess:jest.Mocked<ChildProcess>; // mock process
   let testStream: string;
   let testSegmentLen: number;
   let testTargetDir: string;
@@ -137,7 +137,7 @@ describe('RecordingService', () => {
       .mockReturnValue(Buffer.from('34234\n42323424\n23423424\n'));
 
     // mock dependency is not a part of nestJS provider. Since dependency is not a responsibility, they will be tested in seperate test suites
-    mockProcess = createMockProcess();
+    mockProcess = createMockProcess() as jest.Mocked<ChildProcess>;
     const ConfigServiceProvider = {
       provide: ConfigService,
       useValue: {

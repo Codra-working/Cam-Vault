@@ -10,10 +10,15 @@ export default tseslint.config(
     ignores: ['dist/**', 'docs/**', 'examples/**', 'test/**'],
   },
   eslint.configs.recommended,
-  ...tseslint.configs.recommended,
+  ...tseslint.configs.recommendedTypeChecked.map((config) => ({
+    ...config,
+    files: ['lib/**/*.ts'],
+  })),
   {
+    files: ['lib/**/*.ts'],
     languageOptions: {
       parserOptions: {
+        projectService: true,
         tsconfigRootDir: dirname(fileURLToPath(import.meta.url)),
       },
     },

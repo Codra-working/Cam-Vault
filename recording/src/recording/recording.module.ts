@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
-import RecordingService from './recording.service';
-import { RecordingController } from './recording.controller';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ClientsModule, Transport } from '@nestjs/microservices';
-import { FFMPEGBuilderModule } from './ffmpegBuilder/FFMPEGbuilder.module';
 import { DBModule } from 'src/DB/DB.module';
 import { StorageModule } from 'src/storage/storage.module';
+import { FFMPEGBuilderModule } from './ffmpegBuilder/FFMPEGbuilder.module';
+import { RecordingController } from './recording.controller';
+import RecordingService from './recording.service';
+import AVChannel from './nodeAV/AU2Segment.service';
 
 @Module({
   imports: [
@@ -29,9 +30,10 @@ import { StorageModule } from 'src/storage/storage.module';
     ConfigModule,
     FFMPEGBuilderModule,
     DBModule,
+    AVChannel,
   ],
   controllers: [RecordingController],
   providers: [RecordingService],
   exports: [RecordingService],
 })
-export class RecordingModule {}
+export default class RecordingModule {}

@@ -1,5 +1,5 @@
 import { Packet } from 'node-av';
-import { AccessUnit } from './AcessUnit';
+import { AccessUnit } from './types/acess-unit';
 
 export default function AU2Packet(au:AccessUnit, relativeTimestamp:bigint, streamIndex:number):Packet {
   const packet = new Packet();

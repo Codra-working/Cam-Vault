@@ -15,8 +15,8 @@ export default [
     ignores: [
       '**/node_modules/**', '**/coverage/**', '**/dist/**', '**/build/**',
       '**/docs/**', '**/.npm-cache/**', '**/storage/**',
-      // MPEG-TS video fixture, not TypeScript source.
-      '**/test/testVideoResult.ts',
+      // MPEG-TS video fixtures, not TypeScript source.
+      '**/test/testVideoResult.ts', '**/nodeAV/testResult/**',
     ],
   },
   ...airbnb,
@@ -33,7 +33,7 @@ export default [
     },
     rules: {
       'no-underscore-dangle': 'off',
-      'no-plusplus': ['error', { allowForLoopAfterthoughts: true }],
+      'no-plusplus': 'off',
       // Allow for...of while preserving Airbnb's other syntax restrictions.
       'no-restricted-syntax': airbnbRules['no-restricted-syntax'].filter(
         (restriction) => restriction.selector !== 'ForOfStatement',
@@ -44,14 +44,14 @@ export default [
       }],
     },
   },
-  ...tseslint.configs.recommended.map((config) => ({
+  ...tseslint.configs.recommendedTypeChecked.map((config) => ({
     ...config,
     files: typescriptFiles,
   })),
   {
     files: typescriptFiles,
     languageOptions: {
-      parserOptions: { tsconfigRootDir: baseDirectory },
+      parserOptions: { projectService: true, tsconfigRootDir: baseDirectory },
     },
     settings: {
       'import/parsers': {

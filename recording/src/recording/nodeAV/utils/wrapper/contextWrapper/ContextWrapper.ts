@@ -3,16 +3,21 @@ import {
   AVMEDIA_TYPE_VIDEO,
   FFmpegError, FormatContext, IOStream, Rational,
 } from 'node-av';
-import { PassThrough } from 'node:stream';
-import PassThroughWrapper from './PassThroughWrapper';
+import { Inject, Injectable, Scope } from '@nestjs/common';
+import PassThroughWrapper from '../passThroughWrapper/PassThroughWrapper';
+import Wrapper from '../wrapper';
+import { FirstAUHead } from '../../types/first-auhead';
 
-export default class FormatContextWrapper {
-  inner:FormatContext;
+@Injectable({ scope: Scope.TRANSIENT })
+export default class FormatContextWrapper extends Wrapper<FormatContext> {
+  output;
 
-  output:PassThrough;
-
-  constructor(formatContext:FormatContext) {
-    this.inner = formatContext;
+  constructor(
+  @Inject(FormatContext) inner:FormatContext,
+  @Inject(PassThroughWrapper) output:PassThroughWrapper,
+  ) {
+    super(inner);
+    this.output = output;
     FFmpegError.throwIfError(
       this.inner.allocOutputContext2(null, 'mpegts', null),
       '출력 컨텍스트 초기화 실패',
@@ -20,7 +25,7 @@ export default class FormatContextWrapper {
   }
 
   newStream(
-    extradata,
+    extradata:FirstAUHead,
     codecType = AVMEDIA_TYPE_VIDEO,
     codecId = AV_CODEC_ID_H264,
     width = 640,
@@ -37,12 +42,10 @@ export default class FormatContextWrapper {
   }
 
   async newIO() {
-    const passthrough = new PassThroughWrapper(new PassThrough());
-    this.inner.pb = IOStream.createOutput(passthrough.inner);
+    this.inner.pb = IOStream.createOutput(this.output.inner);
     FFmpegError.throwIfError(
       await this.inner.writeHeader(),
       '헤더 작성 실패',
     );
-    this.output = passthrough.inner;
   }
 }

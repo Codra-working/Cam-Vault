@@ -575,13 +575,13 @@ components:
         username:
           type: string
           description: 등록된 사용자 이름
-          example: maria
+          example: john
         password:
           type: string
           format: password
           writeOnly: true
           description: 해당 사용자의 비밀번호
-          example: your-password
+          example: changeme
 
     AccessToken:
       type: object

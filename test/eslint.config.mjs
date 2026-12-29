@@ -32,7 +32,7 @@ export default [
       },
     },
     rules: {
-      'no-plusplus': ['error', { allowForLoopAfterthoughts: true }],
+      'no-plusplus': 'off',
       // Allow for...of while preserving Airbnb's other syntax restrictions.
       'no-restricted-syntax': airbnbRules['no-restricted-syntax'].filter(
         (restriction) => restriction.selector !== 'ForOfStatement',
@@ -43,12 +43,15 @@ export default [
       }],
     },
   },
-  ...tseslint.configs.recommended.map((config) => ({
+  ...tseslint.configs.recommendedTypeChecked.map((config) => ({
     ...config,
     files: typescriptFiles,
   })),
   {
     files: typescriptFiles,
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: baseDirectory },
+    },
     settings: {
       'import/parsers': {
         '@typescript-eslint/parser': ['.ts', '.mts', '.cts'],
@@ -86,7 +89,7 @@ export default [
     languageOptions: { globals: globals.jest },
   },
   {
-    files: ['**/*.cjs', 'babel.config.js'],
+    files: ['**/*.cjs'],
     languageOptions: { sourceType: 'commonjs' },
   },
 ];

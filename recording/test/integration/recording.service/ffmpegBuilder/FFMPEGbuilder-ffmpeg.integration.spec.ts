@@ -31,7 +31,7 @@ describe('FFMPEGBuilder integration test', () => {
 
     const promise = new Promise((resolve, reject) => {
       ffmpeg.once('close', (code, signal) => {
-        if (code == 0 && signal == null) {
+        if (code === 0 && signal === null) {
           resolve(`suceed code:${code}, signal:${signal}`);
           return;
         }

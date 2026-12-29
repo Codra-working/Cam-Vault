@@ -8,10 +8,10 @@ import {
   MockedClass,
 } from 'jest-mock';
 import { Inject, InjectionToken, Provider } from '@nestjs/common';
-import { getRepositoryToken } from '@nestjs/typeorm';
-import { TestingInjector } from '@nestjs/testing/testing-injector';
-import { DataSource, Repository } from 'typeorm';
+import { getRepositoryToken, TypeOrmModule } from '@nestjs/typeorm';
+
 import { ConfigService } from '@nestjs/config';
+import { Repository } from 'typeorm';
 import { VideoMetadata } from './videoMetadata.entity';
 import DBService from './DB.service';
 
@@ -67,8 +67,8 @@ function getProviders(
 }
 
 describe('DBService.findAll', () => {
-  let repository;
-  let dbService;
+  let repository:jest.Mocked<Repository<VideoMetadata>>;
+  let dbService:jest.Mocked<DBService>;
   beforeEach(async () => {
     const module = await buildTestModule();
     dbService = module.get(DBService);
@@ -87,8 +87,8 @@ describe('DBService.findAll', () => {
 });
 
 describe('DBService.findOne', () => {
-  let repository;
-  let dbService;
+  let repository:jest.Mocked<Repository<VideoMetadata>>;
+  let dbService:jest.Mocked<DBService>;
   beforeEach(async () => {
     const module = await buildTestModule();
     dbService = module.get(DBService);
@@ -105,15 +105,15 @@ describe('DBService.findOne', () => {
   });
 
   test('should call repository.findOneBy with the given id', () => {
-    const id = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER);
+    const id = String(Math.floor(Math.random() * Number.MAX_SAFE_INTEGER));
     dbService.findOne(id);
     expect(repository.findOneBy).toHaveBeenNthCalledWith(1, { id });
   });
 });
 
 describe('DBService.save', () => {
-  let repository;
-  let dbService;
+  let repository:jest.Mocked<Repository<VideoMetadata>>;
+  let dbService:jest.Mocked<DBService>;
   beforeEach(async () => {
     const module = await buildTestModule();
     dbService = module.get(DBService);
@@ -145,8 +145,8 @@ describe('DBService.save', () => {
 });
 
 describe('DBService.remove', () => {
-  let repository;
-  let dbService;
+  let repository:jest.Mocked<Repository<VideoMetadata>>;
+  let dbService:jest.Mocked<DBService>;
   beforeEach(async () => {
     const module = await buildTestModule();
     dbService = module.get(DBService);
@@ -163,7 +163,7 @@ describe('DBService.remove', () => {
   });
 
   test('should delete video metadata by id', () => {
-    const id = Math.floor(Math.random() * Number.MAX_SAFE_INTEGER);
+    const id = String(Math.floor(Math.random() * Number.MAX_SAFE_INTEGER));
     dbService.remove(id);
     expect(repository.delete).toHaveBeenNthCalledWith(1, id);
   });

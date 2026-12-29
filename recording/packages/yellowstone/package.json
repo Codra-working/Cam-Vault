@@ -15,7 +15,9 @@
   },
   "scripts": {
     "build": "tsc --project ./tsconfig.json",
-    "lint": "eslint \"lib/**/*.ts\""
+    "lint": "eslint \"lib/**/*.ts\"",
+    "lint:check": "npm run lint",
+    "typecheck": "tsc --noEmit --incremental false -p tsconfig.json"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -11,7 +11,7 @@ import DBService from 'src/DB/DB.service';
 import { lastValueFrom } from 'rxjs';
 import { S3Client } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
-import { H264Transport, RTSPClient } from 'yellowstone';
+import { Details, H264Transport, RTSPClient } from 'yellowstone';
 import {
   PassThrough, Readable, Writable,
 } from 'node:stream';
@@ -23,7 +23,8 @@ import { RTSPURL } from 'src/common/types/types';
 import { read } from 'node:fs';
 import { EncodingContext } from './ffmpegBuilder/FFMPEGBuilder';
 import RecordingProcessFactory from './recordingProcessFactory/RecordingProcessFactory';
-import AU2Segment from './nodeAV/AU2Segment';
+import AVChannel from './nodeAV/AU2Segment.service';
+import { FirstAUHead } from './nodeAV/utils/types/first-auhead';
 
 type RecordingStatus = 'starting'|'recording' | 'completed' | 'error' | 'stopped';
 type RecordingSession = {
@@ -183,6 +184,7 @@ export default class RecordingService implements OnModuleInit {
 
   // 녹화,인코딩,DB저장에 원자성이 필요함
   async record(session:RecordingSession) {
+    const au2segment = new AVChannel();
     await checkIfThereAreBucket(this.s3Client, session.Bucket);
 
     const recordingContext: EncodingContext = {
@@ -220,6 +222,12 @@ export default class RecordingService implements OnModuleInit {
     } else {
       let segmentNumber = 0;
       const callback = async (Body: Readable, segmentWasStartedAt: string) => {
+        if (!Body) {
+          throw Error('missing Body');
+        }
+        if (!segmentWasStartedAt) {
+          throw Error('missing segmentWasStartedAt');
+        }
         const endedAt = new Date().toISOString();
         const key = `${session.id}-${segmentWasStartedAt.replace(/[:.]/g, '-')}.ts`;
         const upload = new Upload({
@@ -233,27 +241,26 @@ export default class RecordingService implements OnModuleInit {
           },
         });
         segmentNumber++;
-        const jobs = [upload.done().then(() => this.requestEncoding(session, key)),
-          this.dbService.save({
-            sessionID: session.id,
-            RTSPURL: session.rtspURL,
-            segmentNumber,
-            Bucket: session.Bucket,
-            Key: key,
-            startedAt: segmentWasStartedAt,
-            endedAt,
-            isEncoded: false,
-          })];
-        await Promise.all(jobs);
+        const jobs = [upload.done()
+          .then(() => this.requestEncoding(session, key)),
+        this.dbService.save({
+          sessionID: session.id,
+          RTSPURL: session.rtspURL,
+          segmentNumber,
+          Bucket: session.Bucket,
+          Key: key,
+          startedAt: segmentWasStartedAt,
+          endedAt,
+          isEncoded: false,
+        })];
+        return Promise.all(jobs);
       };
-      const { firstAUHead } = recordingEngine.h264Transport;
+      const { firstAUHead, details } = recordingEngine.h264Transport;
       const segmentDuration = session.segmentLen;
-      const framesToVideo:AU2Segment = new AU2Segment({
-        firstAUHead, segmentDuration, streamIndex: session.streamNumber,
-      });
-      pipeline((recordingEngine as RTSPClient).h264Transport, framesToVideo);
-      for await (const readable of framesToVideo.readableQueue) {
-        await callback(readable, readable.startedAt);
+      au2segment.init(firstAUHead as FirstAUHead, BigInt(segmentDuration), details.mediaSource);
+      (recordingEngine).h264Transport.pipe(au2segment);
+      for await (const readable of au2segment) {
+        await callback(readable, readable.startInDate);
       }
     }
     session.status = 'recording';
@@ -269,7 +276,8 @@ export default class RecordingService implements OnModuleInit {
       'recording.segmentLength',
     );
     console.log(`${streams.length.toString()} streams detacted`);
-    // 세션
+    // RTSP스트림당 하나의 세션을 생성함
+    // 세션 개수를 10개로 제한하는 설정을 추가하자
     for (let i = 0; i < streams.length; i++) {
       const Bucket: string = `stream${(i + 1).toString()}`;
       const sessionID = randomUUID();
@@ -279,8 +287,13 @@ export default class RecordingService implements OnModuleInit {
         const { recordingEngine, recordingContext } = value;
         session.recordingEngine = recordingEngine;
         session.encodingContext = recordingContext;
-      }).catch(console.error);
+      }).catch((error:Error) => {
+        session.status = 'error';
+        session.errors.push(error);
+        console.error(`sessionID:${sessionID}`, error);
+        // 당시 받았던 패킷도 저장해야됨
+        throw error;// 에러 던져지면 에러 상태 저장하고 종료함 컨테이너 정책으로 인해 어차피 재실행됨
+      });
     }
-    return this.recordingSessions;
   }
 }

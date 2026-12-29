@@ -24,13 +24,11 @@ export default function parseRtpDump(rtpDump:Uint8Array):RTPObj {
   }
   if (sum !== 16) throw Error('wrong header size');
   rtpObj.fileHeader = fileHeader;
-
-  console.log(`fileheader: ${fileHeader}`);
   const fileBody = new Array<Record>();
   while (sum < rtpDump.length) {
     const record = {} as Record;
     const sumOffset = sum;
-    const recordHeader = {};
+    const recordHeader:RecordHeader = { length: 0, plen: 0, offset: 0 };
     const arr2 = [2, 2, 4];
     const rField = ['length', 'plen', 'offset'];
     for (let i = 0; i < arr2.length; i++) {
@@ -43,19 +41,18 @@ export default function parseRtpDump(rtpDump:Uint8Array):RTPObj {
       const buf2 = new Uint8Array(bufArr2);
       Object.assign(recordHeader, { [rField[i]]: convertUint8ArrToNum(new Uint8Array(buf2)) });
     }
-    const ok = recordHeader[rField[0]] - recordHeader[rField[1]] === 8;
+    const ok = recordHeader.length - recordHeader.plen === 8;
     if (!ok) throw Error('wrong record header:length');
     Object.assign(record, { header: recordHeader });
 
     const recordBody:number[] = [];
-    const end = sumOffset + recordHeader[rField[0]];
+    const end = sumOffset + recordHeader.length;
     while (sum < end) {
       recordBody.push(rtpDump[sum]);
       sum++;
     }
     Object.assign(record, { recordBody: new Uint8Array(recordBody) });
     fileBody.push(record);
-    console.log(`record: ${record}`);
   }
   rtpObj.fileBody = fileBody;
   return rtpObj;

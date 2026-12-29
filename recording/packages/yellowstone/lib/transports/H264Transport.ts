@@ -29,7 +29,7 @@ export default class H264Transport extends Readable {
   _headerWritten = false;
   stream: Buffer[];
   details: Details;
-  AUqueue:CircularQueue<AccessUnit|null>= new CircularQueue<AccessUnit|null>(1024);
+  AUBuffer:CircularQueue<AccessUnit|null>= new CircularQueue<AccessUnit|null>(1024);
   curPacketTimestamp = BigInt(0);
   nextPacketTimestamp = BigInt(0);
   prevPacketMarker = false;
@@ -61,7 +61,7 @@ export default class H264Transport extends Readable {
         }
       })
       client.once('end',()=>{
-        this.AUqueue.enqueue(null)
+        this.AUBuffer.enqueue(null)
       })
     }else throw Error('wrong client')
 
@@ -206,11 +206,11 @@ export default class H264Transport extends Readable {
       const durationTicks =
         BigInt.asUintN(32,this.nextPacketTimestamp - this.curPacketTimestamp)
       const AU:AccessUnit={data:Buffer.concat(this.stream),packetType,clockRate,timestamp,durationTicks}
-      if(!this.AUqueue.isFull()){
-        return this.AUqueue.enqueue(AU)
+      if(!this.AUBuffer.isFull()){
+        return this.AUBuffer.enqueue(AU)
       }
-      this.AUqueue.dequeue();
-      this.AUqueue.enqueue(AU)
+      this.AUBuffer.dequeue();
+      this.AUBuffer.enqueue(AU)
   }
   /**
    * inner read function 
@@ -218,11 +218,11 @@ export default class H264Transport extends Readable {
    */
   _read():void{
     let _continue;
-    if(this.AUqueue.isEmpty())return
+    if(this.AUBuffer.isEmpty())return
     do{
-      const AU = this.AUqueue.dequeue()
+      const AU = this.AUBuffer.dequeue()
       _continue=this.push(AU)
-    }while(_continue&&!this.AUqueue.isEmpty())
+    }while(_continue&&!this.AUBuffer.isEmpty())
   };
 }
 class CircularQueue<inputType>{

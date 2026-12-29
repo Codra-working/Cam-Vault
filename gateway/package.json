@@ -17,6 +17,8 @@
     "start:prod": "node dist/main.js",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "lint": "eslint \"src/**/*.ts\"",
+    "lint:check": "npm run lint",
+    "typecheck": "tsc --noEmit --incremental false -p tsconfig.json",
     "lint:fix": "npm run lint -- --fix"
   },
   "dependencies": {
