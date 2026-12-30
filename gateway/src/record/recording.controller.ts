@@ -16,6 +16,7 @@ import { ConfigService } from '@nestjs/config';
 import { ClientProxy } from '@nestjs/microservices';
 import type { Request, Response } from 'express';
 import { lastValueFrom } from 'rxjs';
+import { HttpQuery } from '@nestjs/http-client';
 import RouteGenerator, { type autoGenerateRoutHandlerOptions, type VideoMeta } from '../utils/routeGenerator.ts';
 
 @Controller('recording')
@@ -84,15 +85,16 @@ export default class RecordingController extends RouteGenerator {
   @Header('Cache-Control', 'no-cache')
   async getVideoCatalog(
     @Param('streamID') streamID: string,
-    @Query() query,
+    @Query('start') start:string,
+    @Query('end') end:string,
     @Req() request: Request,
   ): Promise<string> {
-    const start = query.start !== '0'
-      ? new Date(query.start).getTime().toString()
+    const start1 = start !== '0'
+      ? new Date(start).getTime().toString()
       : new Date(Date.now() - 60 * 1000).getTime().toString();
 
-    const end = query.end !== '0'
-      ? new Date(query.end).getTime().toString()
+    const end1 = end !== '0'
+      ? new Date(end).getTime().toString()
       : new Date(Date.now() + 60 * 1000).getTime().toString();
 
     const [playlist, segmentLength] = await Promise.all([
@@ -101,8 +103,8 @@ export default class RecordingController extends RouteGenerator {
           { cmd: 'Get_video-catalog_:streamID' },
           {
             streamID,
-            start: start.toString(),
-            end: end.toString(),
+            start: start1,
+            end: end1,
           },
         ),
       ),
