@@ -6,7 +6,7 @@ import { StorageModule } from 'src/storage/storage.module';
 import { FFMPEGBuilderModule } from './ffmpegBuilder/FFMPEGbuilder.module';
 import { RecordingController } from './recording.controller';
 import RecordingService from './recording.service';
-import AVChannel from './nodeAV/AU2Segment.service';
+import { AU2SegmentModule } from './nodeAV/AU2Segment.module';
 
 @Module({
   imports: [
@@ -30,7 +30,7 @@ import AVChannel from './nodeAV/AU2Segment.service';
     ConfigModule,
     FFMPEGBuilderModule,
     DBModule,
-    AVChannel,
+    AU2SegmentModule,
   ],
   controllers: [RecordingController],
   providers: [RecordingService],

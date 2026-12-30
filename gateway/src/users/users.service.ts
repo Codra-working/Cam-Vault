@@ -9,7 +9,7 @@ export class UsersService {
     username: 'john',
     password: 'changeme',
   }, {
-    userID: 2,
+    userId: 2,
     username: 'maria',
     password: 'guess',
   }];
