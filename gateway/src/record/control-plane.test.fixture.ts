@@ -2,7 +2,7 @@
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { RecordingModule } from './recording.module.ts';
-import AuthModule from '../auth/auth.module.ts';
+// import AuthModule from '../auth/auth.module.ts';
 import HttpExceptionFilter from '../filter/http-exception.filter.ts';
 
 // Real production modules and TCP client; only configuration and listening ports are test-specific.
@@ -20,7 +20,7 @@ export default async function startGatewayControlPlane(recordingPort: number) {
         })],
       }),
       RecordingModule,
-      AuthModule,
+      // AuthModule,
     ],
   }).compile();
   const app = moduleRef.createNestApplication({ logger: false });

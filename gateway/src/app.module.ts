@@ -5,7 +5,7 @@ import { EncodingController } from './encode/encoding.controller.js';
 // import { LoggerMiddleware } from './middleware/logger.middleware.js';
 import { RecordingModule } from './record/recording.module.js';
 import { FilterModule } from './filter/filter.module.js';
-import AuthModule from './auth/auth.module.js';
+// import AuthModule from './auth/auth.module.js';
 import { UsersService } from './users/users.service.js';
 import { UsersModule } from './users/users.module.js';
 import VideosModule from './videos/videos.module.js';
@@ -18,7 +18,7 @@ import VideosModule from './videos/videos.module.js';
     }),
     RecordingModule,
     FilterModule,
-    AuthModule,
+    //    AuthModule,
     UsersModule,
     VideosModule,
   ],
