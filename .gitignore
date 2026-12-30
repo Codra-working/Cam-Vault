@@ -1,4 +1,4 @@
-/storage/recordings/*
+
 /video-metadata-service/*.out
 /video-metadata-service/*.err
 /video-metadata-service/*.pid
@@ -7,6 +7,8 @@
 /encoder/.vscode/*
 /recording/.vscode/*
 /gateway/.vscode/*
+
+/test/
 
 /test/node_modules/*
 /.vscode/*.json

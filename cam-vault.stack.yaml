@@ -110,6 +110,9 @@ services:
   storage:
     image: chrislusf/seaweedfs:4.40
     entrypoint: /bin/sh -c
+    environment:
+      # Grow non-replicated collections one volume at a time.
+      WEED_MASTER_VOLUME_GROWTH_COPY_1: "1"
     volumes:
      - seaweed_data:/data
     networks:
@@ -142,16 +145,18 @@ services:
           ]
         }' > /etc/seaweedfs/config.json
 
+        # Smaller volumes leave automatic growth capacity for multiple buckets.
         exec weed server \
           -ip=storage \
           -ip.bind=0.0.0.0 \
           -dir=/data/volumes \
           -master.dir=/data/master \
+          -master.volumeSizeLimitMB=10000 \
           -filer \
           -s3 \
           -s3.iam=false \
           -s3.config=/etc/seaweedfs/config.json \
-          -volume.max=100 \
+          -volume.max=0 \
           -volume.minFreeSpace=10GiB
     healthcheck:
       test: ["CMD-SHELL", "wget -S --spider http://127.0.0.1:8333 2>&1 | grep -q 'HTTP/'"]

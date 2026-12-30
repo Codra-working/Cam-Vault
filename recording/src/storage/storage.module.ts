@@ -92,6 +92,8 @@ export async function checkIfThereAreBucket(
       const command = new CreateBucketCommand({ Bucket: BucketName });
       await s3Client.send(command);
       console.log('StorageModule: new Bucket created');
+    }else{
+      throw error
     }
   }
 }

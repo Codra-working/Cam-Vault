@@ -1,18 +1,21 @@
-
-const { createDefaultPreset } = require("ts-jest");
-
-const tsJestTransformCfg = createDefaultPreset().transform;
-
-/** @type {import("jest").Config} **/
 module.exports = {
-  rootDir:'.',
-  testEnvironment: "node",
+  rootDir: '.',
+  testEnvironment: 'node',
   testTimeout: 10000,
+
   transform: {
-    ...tsJestTransformCfg,
+    '^.+\\.tsx?$': ['ts-jest', { useESM: false }],
+    '[/\\\\]node_modules[/\\\\](?:@nestjs|node-av)[/\\\\].+\\.js$':
+      require.resolve('./jest-deps.cjs'),
   },
-  testPathIgnorePatterns:["<rootDir>/dist/"],
-  moduleNameMapper:{
-    '^src/(.*)$': '<rootDir>/src/$1'
-  }
+
+  transformIgnorePatterns: [
+    '[/\\\\]node_modules[/\\\\](?!(?:@nestjs|node-av)[/\\\\])',
+  ],
+
+  testPathIgnorePatterns: ['<rootDir>/dist/'],
+
+  moduleNameMapper: {
+    '^src/(.*)$': '<rootDir>/src/$1',
+  },
 };

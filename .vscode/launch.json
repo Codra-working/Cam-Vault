@@ -4,51 +4,57 @@
         {
             "type": "node",
             "request": "launch",
-            "name": "Run Current File",
-            "skipFiles": [
-                "<node_internals>/**"
-            ],
-            "program": "${workspaceFolder}/scripts/run-current-file.cjs",
-            "args": [
-                "${file}"
-            ],
-            "cwd": "${fileDirname}",
+            "name": "Gateway: Debug (watch)",
+            "program": "${workspaceFolder}/gateway/node_modules/@nestjs/cli/bin/nest.js",
+            "args": ["start", "--watch"],
+            "cwd": "${workspaceFolder}/gateway",
+            "console": "integratedTerminal",
             "autoAttachChildProcesses": true,
-            "console": "integratedTerminal"
+            "sourceMaps": true,
+            "outFiles": ["${workspaceFolder}/gateway/dist/**/*.js"],
+            "skipFiles": [
+                "<node_internals>/**",
+                "**/node_modules/**"
+            ]
         },
         {
             "type": "node",
             "request": "launch",
-            "name": "Run Current E2E Test",
-            "skipFiles": [
-                "<node_internals>/**"
-            ],
-            "program": "${fileDirname}/../node_modules/jest/bin/jest.js",
+            "name": "Recording: Debug AU2Segment test",
+            "attachSimplePort": 0,
+            "runtimeArgs": [""],
+            "program": "${workspaceFolder}/recording/node_modules/jest/bin/jest.js",
             "args": [
                 "--config",
-                "${fileDirname}/jest-e2e.json",
+                "${workspaceFolder}/recording/jest.config.js",
                 "--runInBand",
+                "--watchAll=false",
                 "--runTestsByPath",
-                "${file}"
+                "${workspaceFolder}/recording/src/recording/nodeAV/AU2Segment.spec.ts",
+                "--detectOpenHandles"
             ],
-            "cwd": "${fileDirname}",
-            "envFile": "${fileDirname}/../.env",
-            "console": "integratedTerminal"
+            "cwd": "${workspaceFolder}/recording",
+            "console": "internalConsole",
+            "outputCapture": "std",
+            "sourceMaps": true,
+            "stopOnEntry": true,
+            "pauseForSourceMap": true,
+            "trace": {
+                "logFile": "${env:TEMP}/cam-vault-au2segment-debug.json"
+            },
+            "skipFiles": [
+                "<node_internals>/**"
+            ]
         },
         {
             "type": "node",
             "request": "launch",
-            "name": "vscode-jest-tests.v2",
-            "skipFiles": [
-                "<node_internals>/**"
-            ],
-            "runtimeArgs": [
-                "--experimental-vm-modules"
-            ],
-            "program": "${workspaceFolder}/test/node_modules/jest/bin/jest.js",
+            "name": "vscode-jest-tests.v2.recording",
+            "runtimeArgs": ["--experimental-vm-modules"],
+            "program": "${workspaceFolder}/recording/node_modules/jest/bin/jest.js",
             "args": [
                 "--config",
-                "${workspaceFolder}/test/jest.config.ts",
+                "${workspaceFolder}/recording/jest.config.js",
                 "--runInBand",
                 "--watchAll=false",
                 "--testNamePattern",
@@ -56,10 +62,50 @@
                 "--runTestsByPath",
                 "${jest.testFile}"
             ],
-            "cwd": "${workspaceFolder}/test",
-            "envFile": "${workspaceFolder}/test/.env",
+            "cwd": "${workspaceFolder}/recording",
             "console": "integratedTerminal",
-            "internalConsoleOptions": "neverOpen"
+            "pauseForSourceMap": true,
+            "trace": {
+                "logFile": "${env:TEMP}/cam-vault-jest-debug.json"
+            },
+            "skipFiles": [
+                "<node_internals>/**",
+                "**/node_modules/**"
+            ]
+        },
+        {
+            "name": "Debug Jest Tests",
+            "type": "node",
+            "request": "launch",
+            "attachSimplePort": 0,
+            "runtimeArgs": ["--experimental-vm-modules"],
+            "program": "${workspaceFolder}/recording/node_modules/jest/bin/jest.js",
+            "args": [
+                "--config",
+                "${workspaceFolder}/recording/jest.config.js",
+                "--runInBand",
+                "--watchAll=false",
+                "--runTestsByPath",
+                "${workspaceFolder}/recording/src/recording/nodeAV/AU2Segment.spec.ts"
+            ],
+            "cwd": "${workspaceFolder}/recording",
+            "console": "internalConsole",
+            "outputCapture": "std",
+            "sourceMaps": true,
+            "pauseForSourceMap": true,
+            "stopOnEntry": true,
+            "trace": {
+                "logFile": "${env:TEMP}/cam-vault-jest-direct-debug.json"
+            },
+            "skipFiles": ["<node_internals>/**"]
+        },
+    ],
+    //To do: Finish compounds
+    "compounds": [
+        {
+            "name": "Cam-Vault: Launch",
+            "configurations": ["Encoder","Gateway","Recording"],
+            "preLaunchTask": ""
         }
     ]
 }
