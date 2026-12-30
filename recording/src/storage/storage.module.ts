@@ -87,7 +87,7 @@ export async function checkIfThereAreBucket(
   } catch (error) {
     if (
       error instanceof S3ServiceException &&
-      error.$metadata.httpStatusCode === 400
+      error.$metadata.httpStatusCode === 404
     ) {
       const command = new CreateBucketCommand({ Bucket: BucketName });
       await s3Client.send(command);
