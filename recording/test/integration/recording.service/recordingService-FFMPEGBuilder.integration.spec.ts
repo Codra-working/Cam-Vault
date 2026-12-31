@@ -111,11 +111,11 @@ describe('recordingServie-FFMPEGBuilder integration test, record()', () => {
     const testInputStream = 'testsrc=size=128x128:rate=1';
     const testVideolen = 10;
     const testTargetDir = 'pipe:1'; // fixture
-    const session = recordingService.createRecordingSession(randomUUID(), testInputStream as RTSPURL, testVideolen, testTargetDir);
 
-    await recordingService.record(session);
-
-    const process = session.recordingEngine;
+    await recordingService.record(testInputStream, testVideolen);
+    const keys = recordingService.recordingSessions.keys();
+    const id = keys.next().value;
+    const process = recordingService.recordingSessions.get(id!)?.recordingEngine;
 
     expect(process).toBeInstanceOf(ChildProcess);
   });
@@ -125,9 +125,11 @@ describe('recordingServie-FFMPEGBuilder integration test, record()', () => {
 
     const testVideolen = 10;
     const testTargetDir = 'pipe:1';
-    const session = recordingService.createRecordingSession(randomUUID(), testInputStream as RTSPURL, testVideolen, testTargetDir);
-    await recordingService.record(session);
-    const process = session.recordingEngine;
+
+    await recordingService.record(testInputStream, testVideolen);
+    const keys = recordingService.recordingSessions.keys();
+    const id = keys.next().value;
+    const process = recordingService.recordingSessions.get(id!)?.recordingEngine;
     expect(process).toBeInstanceOf(ChildProcess);
 
     // 이제 프로세스 종료 분기만 구별하면됨

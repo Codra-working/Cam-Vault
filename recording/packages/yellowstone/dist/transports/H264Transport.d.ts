@@ -20,7 +20,7 @@ export default class H264Transport extends Readable {
     _headerWritten: boolean;
     stream: Buffer[];
     details: Details;
-    AUqueue: CircularQueue<AccessUnit | null>;
+    AUBuffer: CircularQueue<AccessUnit | null>;
     curPacketTimestamp: bigint;
     nextPacketTimestamp: bigint;
     prevPacketMarker: boolean;
@@ -28,12 +28,12 @@ export default class H264Transport extends Readable {
     constructor(client: any, details: Details);
     processConnectionDetails(): void;
     processRTPPacket(packet: RTPPacket): void;
-    processRTPFrame(rtpPackets: Buffer[]): AccessUnit | null | undefined;
+    processRTPFrame(rtpPackets: Buffer[]): void;
     /**
      * inner read function
      * @param size the number of AU to read
      */
-    _read(): void;
+    _read(size: number): void;
 }
 declare class CircularQueue<inputType> {
     buffer: inputType[];

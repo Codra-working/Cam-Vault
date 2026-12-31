@@ -60,11 +60,11 @@ export default class H264Transport extends Readable {
           this.processRTPPacket(packet);
         }
       })
-      client.once('end',()=>{
-        this.AUBuffer.enqueue(null)
-      })
     }else throw Error('wrong client')
-
+    
+    client.once('end',()=>{
+      this.push(null)
+    })
 
     this.processConnectionDetails();
   }
@@ -206,23 +206,18 @@ export default class H264Transport extends Readable {
       const durationTicks =
         BigInt.asUintN(32,this.nextPacketTimestamp - this.curPacketTimestamp)
       const AU:AccessUnit={data:Buffer.concat(this.stream),packetType,clockRate,timestamp,durationTicks}
-      if(!this.AUBuffer.isFull()){
-        return this.AUBuffer.enqueue(AU)
+      //console.log("Reformatted: packets->AU ")
+      if(!this.push(AU)){
+        //Todo: Propagate backpressure
+        //But now we just discard AU
       }
-      this.AUBuffer.dequeue();
-      this.AUBuffer.enqueue(AU)
   }
   /**
    * inner read function 
    * @param size the number of AU to read
    */
-  _read():void{
-    let _continue;
-    if(this.AUBuffer.isEmpty())return
-    do{
-      const AU = this.AUBuffer.dequeue()
-      _continue=this.push(AU)
-    }while(_continue&&!this.AUBuffer.isEmpty())
+  _read(size:number):void{
+    //Todo: Begin reading
   };
 }
 class CircularQueue<inputType>{
