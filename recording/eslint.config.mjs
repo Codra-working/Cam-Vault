@@ -32,6 +32,7 @@ export default [
       },
     },
     rules: {
+      'no-inner-declarations': 'off',
       'no-underscore-dangle': 'off',
       'no-plusplus': 'off',
       // Allow for...of while preserving Airbnb's other syntax restrictions.

@@ -50,8 +50,6 @@ export default class AVChannel extends Duplex {
 
   dest:Writable;
 
-  readableQueue:CircularQueue<Readable>;// 큐로 바꾸고 제너레이터 사용하기
-
   passThrough:PassThrough;
 
   length:number;
@@ -70,7 +68,6 @@ export default class AVChannel extends Duplex {
       autoDestroy: false,
     });
     this.firstAUFlag = true;
-    this.readableQueue = new CircularQueue<Readable>(100);
   }
 
   // Supports single video stream only
@@ -87,19 +84,8 @@ export default class AVChannel extends Duplex {
     this.streamIndex = 0;
   }
 
-  // Todo: add stream termination logic
   _read(size: number): void {
-    let isQStreamEmpty = this.readableQueue.isEmpty();
-    let next = true;
-    if (isQStreamEmpty && !this.writable) {
-      this.push(null);
-      return;
-    }
-    while (!isQStreamEmpty && next) {
-      const oStream = this.readableQueue.dequeue();
-      next = this.push(oStream);
-      isQStreamEmpty = this.readableQueue.isEmpty();
-    }
+
   }
 
   /**
@@ -121,25 +107,21 @@ export default class AVChannel extends Duplex {
         : BigInt.asUintN(32, au.timestamp - this.baseTimestamp);
       const packet = AU2Packet(au, relativeTimestamp, this.streamIndex);
       this.accumulatePackets(packet)
-        .catch(callback)
         .then(
           () => callback(null),
           (reason) => {
-            const err = new Error(`Packet is rejected${reason}`);
-            callback(err);
+            callback(reason instanceof Error ? reason : new Error(String(reason)));
           },
         );
     };
     if (this.firstAUFlag) {
       this.createPipeLine()
-        .catch(callback)
         .then(() => {
           this.updateBaseTimestamp(chunk);
           this.firstAUFlag = false;
           reformat(chunk);
         }, (reason) => {
-          const err = new Error(`CreatePipeline is rejected ${reason}`);
-          callback(err);
+          callback(reason instanceof Error ? reason : new Error(String(reason)));
         });
     } else {
       reformat(chunk);
@@ -153,6 +135,7 @@ export default class AVChannel extends Duplex {
   _final(callback: (error?: Error | null) => void) {
     try {
       // Todo: flush this.passthrough when final
+      this.push(null);
       this.removeContext(this.oFmtCtx, this.passThrough);
       callback();
     } catch (error) {
@@ -177,7 +160,7 @@ export default class AVChannel extends Duplex {
     const oIoCtx = new IOContext();
     const passThrough = new PassThrough({ allowHalfOpen: false });
     this.passThrough = passThrough;
-    this.readableQueue.enqueue(passThrough);
+
     oIoCtx.allocContextWithCallbacks(
       4096,
       1,
@@ -206,10 +189,12 @@ export default class AVChannel extends Duplex {
     stream.id = 0;
     const fps = info.framerate;
     const timeBase = info.rtp[stream.id].rate;
-    if (fps && timeBase) {
-      stream.avgFrameRate = new Rational(1, typeof fps === 'number' ? fps : parseInt(fps, 10));
-      stream.timeBase = new Rational(1, typeof timeBase === 'number' ? timeBase : parseInt(timeBase, 10));
-      stream.codecpar.frameRate = new Rational(1, typeof fps === 'number' ? fps : parseInt(fps, 10));
+    if (fps) {
+      stream.avgFrameRate = new Rational(typeof fps === 'number' ? fps : parseInt(fps, 10), 1);
+      stream.codecpar.frameRate = new Rational(typeof fps === 'number' ? fps : parseInt(fps, 10), 1);
+    }
+    if (timeBase) {
+      stream.timeBase = new Rational(typeof timeBase === 'number' ? timeBase : parseInt(timeBase, 10), 1);
     } else {
       throw Error('FFMPEG: Invalid input');
     }
@@ -220,9 +205,12 @@ export default class AVChannel extends Duplex {
     console.log('Writing Headers...');
     const ret2 = await oFmtCtx.writeHeader(null);
     FFmpegError.throwIfError(ret2, 'writeHeader');
-    console.log('Header writing suceed');
+    console.log('Header writing succeed');
 
     this.updateBaseTimestamp(this.cirAU);// 이것도 나중에 바꿀 수 있음
+    if (!this.push(passThrough)) {
+      // Todo: Propagate backpressure
+    }
   }
 
   /**

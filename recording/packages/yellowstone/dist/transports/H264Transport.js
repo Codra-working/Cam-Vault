@@ -49,7 +49,7 @@ class H264Transport extends stream_1.Readable {
         super({ objectMode: true, highWaterMark: 30 });
         this.rtpPackets = [];
         this._headerWritten = false;
-        this.AUqueue = new CircularQueue(1024);
+        this.AUBuffer = new CircularQueue(1024);
         this.curPacketTimestamp = BigInt(0);
         this.nextPacketTimestamp = BigInt(0);
         this.prevPacketMarker = false;
@@ -77,12 +77,12 @@ class H264Transport extends stream_1.Readable {
                     this.processRTPPacket(packet);
                 }
             });
-            client.once('end', () => {
-                this.AUqueue.enqueue(null);
-            });
         }
         else
             throw Error('wrong client');
+        client.once('end', () => {
+            this.push(null);
+        });
         this.processConnectionDetails();
     }
     processConnectionDetails() {
@@ -209,24 +209,18 @@ class H264Transport extends stream_1.Readable {
         const timestamp = this.curPacketTimestamp;
         const durationTicks = BigInt.asUintN(32, this.nextPacketTimestamp - this.curPacketTimestamp);
         const AU = { data: Buffer.concat(this.stream), packetType, clockRate, timestamp, durationTicks };
-        if (!this.AUqueue.isFull()) {
-            return this.AUqueue.enqueue(AU);
+        //console.log("Reformatted: packets->AU ")
+        if (!this.push(AU)) {
+            //Todo: Propagate backpressure
+            //But now we just discard AU
         }
-        this.AUqueue.dequeue();
-        this.AUqueue.enqueue(AU);
     }
     /**
      * inner read function
      * @param size the number of AU to read
      */
-    _read() {
-        let _continue;
-        if (this.AUqueue.isEmpty())
-            return;
-        do {
-            const AU = this.AUqueue.dequeue();
-            _continue = this.push(AU);
-        } while (_continue && !this.AUqueue.isEmpty());
+    _read(size) {
+        //Todo: Begin reading
     }
     ;
 }

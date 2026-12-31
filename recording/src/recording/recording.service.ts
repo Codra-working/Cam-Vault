@@ -12,7 +12,7 @@ import { lastValueFrom } from 'rxjs';
 import { S3Client } from '@aws-sdk/client-s3';
 import { Upload } from '@aws-sdk/lib-storage';
 import { Details, H264Transport, RTSPClient } from 'yellowstone';
-import {
+import Stream, {
   PassThrough, Readable, Writable,
 } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -31,7 +31,7 @@ type RecordingSession = {
   id: string;
   status: RecordingStatus;
   streamNumber: number;
-  rtspURL:RTSPURL;
+  rtspURL:RTSPURL|string;
   segmentLen:number;
   Bucket: string;
   firstFileName?: string;
@@ -60,7 +60,7 @@ export default class RecordingService implements OnModuleInit {
 
   createRecordingSession(
     sessionID: string,
-    rtspURL:RTSPURL,
+    rtspURL:RTSPURL|string,
     segmentLen:number,
     bucket: string,
   ): RecordingSession {
@@ -183,8 +183,9 @@ export default class RecordingService implements OnModuleInit {
   }
 
   // 녹화,인코딩,DB저장에 원자성이 필요함
-  async record(session:RecordingSession) {
-    const au2segment = new AVChannel();
+  async record(stream:RTSPURL|string, segmentLen:number = 10) {
+    const Bucket = `session${(this.curStreamNumber).toString()}`;
+    const session = this.createRecordingSession(randomUUID(), stream, segmentLen, Bucket);
     await checkIfThereAreBucket(this.s3Client, session.Bucket);
 
     const recordingContext: EncodingContext = {
@@ -194,10 +195,12 @@ export default class RecordingService implements OnModuleInit {
       codec: 'copy',
       segmentInfoFile: path.join(session.Bucket, `${session.rtspURL}.csv`),
     };
+    session.encodingContext = recordingContext;
 
     // create recording process
+    const au2segment = new AVChannel();
     const recordingEngine = await this.recordingProcessFactory.create(recordingContext);
-
+    session.recordingEngine = recordingEngine;
     let body: Readable;
     if (recordingEngine instanceof ChildProcess) {
       session.status = 'starting';
@@ -217,16 +220,25 @@ export default class RecordingService implements OnModuleInit {
         },
       });
       void upload.done();
-
-      // 보완 필요
     } else {
+      // Todo: Fix segment number
       let segmentNumber = 0;
-      const callback = async (Body: Readable, segmentWasStartedAt: string) => {
+      const { firstAUHead, details } = recordingEngine.h264Transport;
+      const segmentDuration = session.segmentLen;
+      au2segment.init(firstAUHead as FirstAUHead, BigInt(segmentDuration), details.mediaSource);
+      const { h264Transport } = recordingEngine;
+      // write function for Writable instance
+      const write:Stream.WritableOptions<Stream.Writable>['write'] = (Body: Readable, encoding, callback) => {
+        const segmentWasStartedAt = au2segment.startInDate;
         if (!Body) {
-          throw Error('missing Body');
+          throw Error('RecordingService.record(): Missing Body');
+        }
+        if (!(Body instanceof Readable)) {
+          // 이게 문제인지 확인하기
+          throw Error('RecordingService.record(): Body is not Readable');
         }
         if (!segmentWasStartedAt) {
-          throw Error('missing segmentWasStartedAt');
+          throw Error('RecordingService.record(): Missing segmentWasStartedAt');
         }
         const endedAt = new Date().toISOString();
         const key = `${session.id}-${segmentWasStartedAt.replace(/[:.]/g, '-')}.ts`;
@@ -241,9 +253,14 @@ export default class RecordingService implements OnModuleInit {
           },
         });
         segmentNumber++;
-        const jobs = [upload.done()
-          .then(() => this.requestEncoding(session, key)),
-        this.dbService.save({
+        const saveAndRequestEncoding = upload.done().then(
+          () => {
+            console.log(`${session.id}-${key} is successfully stored in S3`);
+            // this.requestEncoding(session, key)
+          },
+          (reason) => console.error(reason instanceof Error ? reason : new Error(reason)),
+        );
+        const updateDB = this.dbService.save({
           sessionID: session.id,
           RTSPURL: session.rtspURL,
           segmentNumber,
@@ -252,48 +269,49 @@ export default class RecordingService implements OnModuleInit {
           startedAt: segmentWasStartedAt,
           endedAt,
           isEncoded: false,
-        })];
-        return Promise.all(jobs);
+        });
+        const jobs = [updateDB, saveAndRequestEncoding];
+        Promise.all(jobs)
+          .then(
+            () => {
+              console.log('A segment is stored');
+              callback(null);
+            },
+            // Todo: Fix error message. make it readable
+            (err) => callback(Error(`\n err: ${err.err}\n url: ${err.url}`)),
+          );
       };
-      const { firstAUHead, details } = recordingEngine.h264Transport;
-      const segmentDuration = session.segmentLen;
-      au2segment.init(firstAUHead as FirstAUHead, BigInt(segmentDuration), details.mediaSource);
-      (recordingEngine).h264Transport.pipe(au2segment);
-      for await (const readable of au2segment) {
-        await callback(readable, readable.startInDate);
-      }
+      const writable = new Writable({
+        objectMode: true,
+        write,
+      });
+      await pipeline(h264Transport, au2segment, writable);
+      // Compilor Error: Promise resolve는 void를 반환해야되는데 promise를 반환해도 에러가 안뜸
+      // NodeJS Doc에서는 Readable로 싸라고 되어있음
     }
-    session.status = 'recording';
-    return {
-      recordingEngine,
-      recordingContext,
-    };
   }
 
   onModuleInit() {
-    const streams: string[] = this.configService.getOrThrow<string[]>('recording.streams');
+    const streams: RTSPURL[] = this.configService.getOrThrow<RTSPURL[]>('recording.streams');
     const segmentLen: number = this.configService.getOrThrow<number>(
       'recording.segmentLength',
     );
     console.log(`${streams.length.toString()} streams detacted`);
-    // RTSP스트림당 하나의 세션을 생성함
+
+    // RTSP URL당 하나의 세션을 생성함
     // 세션 개수를 10개로 제한하는 설정을 추가하자
-    for (let i = 0; i < streams.length; i++) {
-      const Bucket: string = `stream${(i + 1).toString()}`;
-      const sessionID = randomUUID();
-      const stream = streams[i];
-      const session = this.createRecordingSession(sessionID, stream as RTSPURL, segmentLen, Bucket);
-      this.record(session).then((value) => {
-        const { recordingEngine, recordingContext } = value;
-        session.recordingEngine = recordingEngine;
-        session.encodingContext = recordingContext;
-      }).catch((error:Error) => {
-        session.status = 'error';
-        session.errors.push(error);
-        console.error(`sessionID:${sessionID}`, error);
-        // 당시 받았던 패킷도 저장해야됨
-        throw error;// 에러 던져지면 에러 상태 저장하고 종료함 컨테이너 정책으로 인해 어차피 재실행됨
-      });
-    }
+    const jobs2 = [];
+    streams.forEach((stream, idx) => {
+      jobs2.push(this.record(stream, segmentLen)
+        .then(
+          () => console.log(`Recording Compleate.${stream}`),
+          (error) => {
+          // Todo: Make error.msg include information of segmentIndex of it.
+            console.error(`RecordingService.record() error in session${idx}:\n\t${error}`);
+            console.error('stream is destoyed');
+          },
+        ));
+    });
+    console.log('RecordingService ready');
   }
 }

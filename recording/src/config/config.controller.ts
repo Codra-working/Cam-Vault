@@ -2,6 +2,7 @@ import { Controller } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MessagePattern, Payload } from '@nestjs/microservices';
 
+// Todo: Add a feature that dynamically updates configService in runtime.
 @Controller('config')
 export default class ConfigController {
   constructor(private readonly configService: ConfigService) {}

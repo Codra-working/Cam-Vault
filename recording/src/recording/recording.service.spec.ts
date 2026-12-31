@@ -35,12 +35,12 @@ interface MockProcess extends EventEmitter {
 
 function createRecordParams(
   overrides?: Partial<{
-    inputStreams: string;
+    inputStreams: RTSPURL;
     videoLen: number;
     targetDir: string;
   }>,
 ): {
-  inputStream: string;
+  inputStream: RTSPURL;
   videoLen: number;
   targetDir: string;
 } {
@@ -105,7 +105,7 @@ describe('RecordingService', () => {
   let recordingProcessFactory:RecordingProcessFactory;
   let dbService: jest.Mocked<Pick<DBService, 'save'>>;
   let mockProcess:jest.Mocked<ChildProcess>; // mock process
-  let testStream: string;
+  let testStream: RTSPURL;
   let testSegmentLen: number;
   let testTargetDir: string;
 
@@ -202,8 +202,8 @@ describe('RecordingService', () => {
 
   test('should build encodingProcess', async () => {
     const createSpy = jest.spyOn(recordingProcessFactory, 'create');
-    const session = recordingService.createRecordingSession(mockUUID, testStream as RTSPURL, testSegmentLen, testTargetDir);
-    await recordingService.record(session);
+    const session = recordingService.createRecordingSession(mockUUID, testStream, testSegmentLen, testTargetDir);
+    await recordingService.record(testStream, testSegmentLen);
     expect(createSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -225,8 +225,8 @@ describe('RecordingService', () => {
   // });
 
   test('record() should mark the session as failed when ffmpeg exits with a non-zero code', () => {
-    const session = recordingService.createRecordingSession(mockUUID, testStream as RTSPURL, testSegmentLen, testTargetDir);
-    recordingService.record(session);
+    const session = recordingService.createRecordingSession(mockUUID, testStream, testSegmentLen, testTargetDir);
+    recordingService.record(testStream, testSegmentLen);
     const ffmpegCode = 1;
     mockProcess.emit('close', ffmpegCode, null);
     expect(RMQ.emit).not.toHaveBeenCalled();
@@ -234,8 +234,8 @@ describe('RecordingService', () => {
   });
 
   test('record() should not emit encoding jobs when ffmpeg process emit errors', () => {
-    const session = recordingService.createRecordingSession(mockUUID, testStream as RTSPURL, testSegmentLen, testTargetDir);
-    recordingService.record(session);
+    const session = recordingService.createRecordingSession(mockUUID, testStream, testSegmentLen, testTargetDir);
+    recordingService.record(testStream, testSegmentLen);
     expect(RMQ.emit).not.toHaveBeenCalled();
   });
 });
