@@ -91,15 +91,25 @@ export default class AVChannel extends Duplex {
   }
 
   _read(size: number): void {
-    let isEmpty = this.streamQ.isEmpty();
-    while (!isEmpty && this.push(this.streamQ.dequeue())) {
-      isEmpty = this.streamQ.isEmpty();
+    let notEmpty = !this.streamQ.isEmpty();
+    let push = true;
+    while (notEmpty && push) {
+      notEmpty = this.streamQ.isEmpty();
+      push = this.push(this.streamQ.dequeue());
     }
     // emptyQ or this.push is false
     // if this.push is false do none
     // if emptyQ we should call this.push later
-    if (isEmpty) {
-      this.manualPushFlag = true;
+    if (!notEmpty) {
+      // check Q is Empty in next tick
+      const chkQNPush = () => {
+        if (!this.streamQ.isEmpty()) {
+          this.push(this.streamQ.dequeue());
+        } else {
+          setTimeout(chkQNPush, 0);
+        }
+      };
+      chkQNPush();
     }
   }
 
@@ -121,13 +131,15 @@ export default class AVChannel extends Duplex {
         ? 0n
         : BigInt.asUintN(32, au.timestamp - this.baseTimestamp);
       const packet = AU2Packet(au, relativeTimestamp, this.streamIndex);
-      this.accumulatePackets(packet)
-        .then(
-          () => callback(null),
-          (reason) => {
-            callback(reason instanceof Error ? reason : new Error(String(reason)));
-          },
-        );
+      Promise.resolve(1).then(() => {
+        this.accumulatePackets(packet)
+          .then(
+            () => callback(null),
+            (reason) => {
+              callback(reason instanceof Error ? reason : new Error(String(reason)));
+            },
+          );
+      });
     };
     if (this.firstAUFlag) {
       this.createPipeLine()
@@ -174,7 +186,7 @@ export default class AVChannel extends Duplex {
     console.log('Setting up async I/O callbacks...');
     const oIoCtx = new IOContext();
     const passThrough = new PassThrough({ allowHalfOpen: false });
-    this.streamQ.enqueue(passThrough);
+
     this.passThrough = passThrough;
 
     oIoCtx.allocContextWithCallbacks(
@@ -222,11 +234,9 @@ export default class AVChannel extends Duplex {
     const ret2 = await oFmtCtx.writeHeader(null);
     FFmpegError.throwIfError(ret2, 'writeHeader');
     console.log('Header writing succeed');
-
+    console.log(`Video processing time: ${Date.now() - new Date(this.startInDate).getTime()}ms`);
     this.updateBaseTimestamp(this.cirAU);// 이것도 나중에 바꿀 수 있음
-    if (this.manualPushFlag) {
-      this.push(this.streamQ.dequeue());
-    }
+    this.streamQ.enqueue(passThrough);
   }
 
   /**

@@ -274,7 +274,8 @@ export default class RecordingService implements OnModuleInit {
         Promise.all(jobs)
           .then(
             () => {
-              console.log('A segment is stored');
+              console.log('A segment is stored in');
+              // console.log(`A segment is stored in: ${Date.now() - new Date(session.startedAt).getTime()}ms`);
               callback(null);
             },
             // Todo: Fix error message. make it readable
