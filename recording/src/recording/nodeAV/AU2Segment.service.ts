@@ -13,8 +13,6 @@ import {
 } from 'node-av';
 import { Injectable } from '@nestjs/common';
 import * as sdpTransform from 'sdp-transform';
-import { Details } from 'packages/yellowstone/dist';
-import AU2Packet from './utils/muxing';
 
 import { FirstAUHead } from './utils/types/first-auhead';
 import { AccessUnit } from './utils/types/acess-unit';
@@ -42,7 +40,7 @@ export default class AVChannel extends Duplex {
 
   oFmtCtx:FormatContext;
 
-  nextPacket:Packet|null;
+  nextPacket:boolean;
 
   baseAU:AccessUnit;
 
@@ -59,6 +57,8 @@ export default class AVChannel extends Duplex {
   streamQ:CircularQueue<Transform>;
 
   manualPushFlag:boolean;
+
+  packet:Packet;
 
   /**
    * Constructor of AU2Segment. *AllowHalfOpen is always false
@@ -88,6 +88,7 @@ export default class AVChannel extends Duplex {
     this.streamIndex = 0;
     this.streamQ = new CircularQueue<Transform>(100);
     this.manualPushFlag = false;
+    this.packet = new Packet();
   }
 
   _read(size: number): void {
@@ -130,7 +131,8 @@ export default class AVChannel extends Duplex {
       const relativeTimestamp = this.firstAUFlag
         ? 0n
         : BigInt.asUintN(32, au.timestamp - this.baseTimestamp);
-      const packet = AU2Packet(au, relativeTimestamp, this.streamIndex);
+      const { packet } = this;
+      this.au2Packet(packet, au, relativeTimestamp, this.streamIndex);
       Promise.resolve(1).then(() => {
         this.accumulatePackets(packet)
           .then(
@@ -138,7 +140,9 @@ export default class AVChannel extends Duplex {
             (reason) => {
               callback(reason instanceof Error ? reason : new Error(String(reason)));
             },
-          );
+          ).then(() => {
+            packet.unref();
+          });
       });
     };
     if (this.firstAUFlag) {
@@ -163,6 +167,7 @@ export default class AVChannel extends Duplex {
     try {
       // Todo: flush this.passthrough when final
       this.push(null);
+      this.packet.free();
       this.removeContext(this.oFmtCtx, this.passThrough);
       callback();
     } catch (error) {
@@ -244,7 +249,6 @@ export default class AVChannel extends Duplex {
    * @param context
    */
   removeContext(fmtCtx:FormatContext, psth:PassThrough) {
-    // Todo: throw error when pb is undefined
     psth.end();
     const ioCtx = fmtCtx.pb;
     fmtCtx.pb = null;
@@ -254,14 +258,8 @@ export default class AVChannel extends Duplex {
 
   // Todo: close AU2Segment stream when last stream was processed
   async accumulatePackets(packet:Packet) {
-    if (this.nextPacket) {
-      this.oFmtCtx.writeFrameSync(this.nextPacket);
-      this.nextPacket.free();
-      this.nextPacket = null;
-    }
     if (packet.pts < this.segmentDuration * 90000n || packet.isKeyframe !== true) {
-      this.oFmtCtx.writeFrameSync(packet);// push
-      packet.free();
+      this.oFmtCtx.interleavedWriteFrameSync(packet);// push
     } else { // eof
       const isAUListOK = this.baseAU.packetType === 'key';
       //        && this.workerPool.size < this.maxConcurrentJobs;
@@ -269,21 +267,36 @@ export default class AVChannel extends Duplex {
       // if AUListOK process previous segment
       if (isAUListOK) {
         FFmpegError.throwIfError(
-          this.oFmtCtx.writeFrameSync(null),
+          this.oFmtCtx.interleavedWriteFrameSync(null),
           'Failed to flush packets',
         );
       } else {
         const msg = 'Warning: a Segment is dropped';
         console.error(msg);
       }
+
       // discard AUList
       this.removeContext(this.oFmtCtx, this.passThrough);
-      await this.createPipeLine();
       // pre
+      await this.createPipeLine();
+
       // post
-      this.nextPacket = packet;
       packet.dts = 0n;
       packet.pts = 0n;
+      this.oFmtCtx.interleavedWriteFrameSync(packet);
     }
+  }
+
+  au2Packet(packet:Packet, au:AccessUnit, relativeTimestamp:bigint, streamIndex:number):Packet {
+    packet.alloc();
+    packet.data = au.data;
+    packet.pts = relativeTimestamp;
+    packet.dts = relativeTimestamp;
+    packet.duration = au.durationTicks;
+    packet.isKeyframe = au.packetType === 'key';
+    packet.timeBase = { num: 1, den: 90000 };
+    packet.streamIndex = streamIndex;
+    packet.pos = -1n;
+    return packet;
   }
 }
