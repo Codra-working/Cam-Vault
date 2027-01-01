@@ -245,12 +245,12 @@ export default class AVChannel extends Duplex {
   // Todo: close AU2Segment stream when last stream was processed
   async accumulatePackets(packet:Packet) {
     if (this.nextPacket) {
-      await this.oFmtCtx.writeFrame(this.nextPacket);
+      this.oFmtCtx.writeFrameSync(this.nextPacket);
       this.nextPacket.free();
       this.nextPacket = null;
     }
     if (packet.pts < this.segmentDuration * 90000n || packet.isKeyframe !== true) {
-      await this.oFmtCtx.writeFrame(packet);// push
+      this.oFmtCtx.writeFrameSync(packet);// push
       packet.free();
     } else { // eof
       const isAUListOK = this.baseAU.packetType === 'key';
@@ -259,7 +259,7 @@ export default class AVChannel extends Duplex {
       // if AUListOK process previous segment
       if (isAUListOK) {
         FFmpegError.throwIfError(
-          await this.oFmtCtx.writeFrame(null),
+          this.oFmtCtx.writeFrameSync(null),
           'Failed to flush packets',
         );
       } else {
