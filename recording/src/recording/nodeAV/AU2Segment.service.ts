@@ -1,7 +1,7 @@
 import {
   Duplex,
   PassThrough,
-  Readable, Writable,
+  Readable, Transform, Writable,
 } from 'node:stream';
 import {
 
@@ -56,6 +56,10 @@ export default class AVChannel extends Duplex {
 
   sessionDiscription:sdpTransform.MediaDescription;
 
+  streamQ:CircularQueue<Transform>;
+
+  manualPushFlag:boolean;
+
   /**
    * Constructor of AU2Segment. *AllowHalfOpen is always false
    * ObjectedMode is always enbled. if it is false this class would not work
@@ -82,10 +86,21 @@ export default class AVChannel extends Duplex {
     this.sessionDiscription = sessionDiscription;
     // remove this later
     this.streamIndex = 0;
+    this.streamQ = new CircularQueue<Transform>(100);
+    this.manualPushFlag = false;
   }
 
   _read(size: number): void {
-
+    let isEmpty = this.streamQ.isEmpty();
+    while (!isEmpty && this.push(this.streamQ.dequeue())) {
+      isEmpty = this.streamQ.isEmpty();
+    }
+    // emptyQ or this.push is false
+    // if this.push is false do none
+    // if emptyQ we should call this.push later
+    if (isEmpty) {
+      this.manualPushFlag = true;
+    }
   }
 
   /**
@@ -159,6 +174,7 @@ export default class AVChannel extends Duplex {
     console.log('Setting up async I/O callbacks...');
     const oIoCtx = new IOContext();
     const passThrough = new PassThrough({ allowHalfOpen: false });
+    this.streamQ.enqueue(passThrough);
     this.passThrough = passThrough;
 
     oIoCtx.allocContextWithCallbacks(
@@ -208,8 +224,8 @@ export default class AVChannel extends Duplex {
     console.log('Header writing succeed');
 
     this.updateBaseTimestamp(this.cirAU);// 이것도 나중에 바꿀 수 있음
-    if (!this.push(passThrough)) {
-      // Todo: Propagate backpressure
+    if (this.manualPushFlag) {
+      this.push(this.streamQ.dequeue());
     }
   }
 
@@ -248,7 +264,7 @@ export default class AVChannel extends Duplex {
         );
       } else {
         const msg = 'Warning: a Segment is dropped';
-        console.warn(msg);
+        console.error(msg);
       }
       // discard AUList
       this.removeContext(this.oFmtCtx, this.passThrough);
