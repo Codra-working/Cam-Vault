@@ -279,7 +279,7 @@ export default class RecordingService implements OnModuleInit {
               callback(null);
             },
             // Todo: Fix error message. make it readable
-            (err) => callback(Error(`\n err: ${err.err}\n url: ${err.url}`)),
+            (err) => callback(Error(JSON.stringify(err))),
           );
       };
       const writable = new Writable({
@@ -308,8 +308,9 @@ export default class RecordingService implements OnModuleInit {
           () => console.log(`Recording Compleate.${stream}`),
           (error) => {
           // Todo: Make error.msg include information of segmentIndex of it.
-            console.error(`RecordingService.record() error in session${idx}:\n\t${error}`);
+            console.error(`RecordingService.record() error in session${idx}:`);
             console.error('stream is destoyed');
+            throw error instanceof Error ? error : Error(JSON.stringify(error));
           },
         ));
     });
