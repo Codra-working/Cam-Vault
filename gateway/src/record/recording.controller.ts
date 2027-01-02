@@ -91,11 +91,11 @@ export default class RecordingController extends RouteGenerator {
   ): Promise<string> {
     const start1 = start !== '0'
       ? new Date(start).getTime().toString()
-      : new Date(Date.now() - 60 * 1000).getTime().toString();
+      : new Date(Date.now() - 90 * 1000).getTime().toString();
 
     const end1 = end !== '0'
       ? new Date(end).getTime().toString()
-      : new Date(Date.now() + 60 * 1000).getTime().toString();
+      : new Date(Date.now() + 0 * 1000).getTime().toString();
 
     const [playlist, segmentLength] = await Promise.all([
       lastValueFrom(

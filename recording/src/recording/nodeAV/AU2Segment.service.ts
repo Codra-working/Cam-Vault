@@ -1,10 +1,9 @@
 import {
   Duplex,
   PassThrough,
-  Readable, Transform, Writable,
+  Transform, Writable,
 } from 'node:stream';
 import {
-
   AV_CODEC_ID_H264,
   AVMEDIA_TYPE_VIDEO,
   FFmpegError, FormatContext, IOContext, Packet,
@@ -18,11 +17,11 @@ import { FirstAUHead } from './utils/types/first-auhead';
 import { AccessUnit } from './utils/types/acess-unit';
 import CircularQueue from './utils/CircularQueue';
 /**
- * A WritableStream which Transforms AUs(Frames) to a video segment file.
- * You can access to output streams by referencing internal readableQueue.
- * readableQueue stores a series of Readable.
- * You can access to video segment format by reading Readable.
- * Video segment is stored in MPEG.ts format
+ * A DuplexStream which Transforms AUs(Frames) to a video segment file in MPEG.ts Format.
+ * Note that it provides a transform stream per video segment.
+ * In exact you will receive multiple streams for output if your video can be devided by multiple video segements.
+ * You can receive streams by calling this Readable.Read() method or using a pipe.
+ * Can handle up to single session per instance of this class.
  */
 @Injectable()
 export default class AVChannel extends Duplex {
@@ -62,7 +61,7 @@ export default class AVChannel extends Duplex {
 
   /**
    * Constructor of AU2Segment. *AllowHalfOpen is always false
-   * ObjectedMode is always enbled. if it is false this class would not work
+   * ObjectedMode is always enbled. If it is false this class would not work
    * @param writableOptionsWrapper: Wrapper of WritableOptions
    */
   constructor() {
@@ -116,7 +115,7 @@ export default class AVChannel extends Duplex {
 
   /**
    * Implamentation of Writable._write()
-   * Frame is passed as chunk.
+   * AcessUnit(Frame) is passed as chunk.
    * @param chunk an object
    * @param encoding not necessory value yet
    * @param callback _write() callback
@@ -256,7 +255,7 @@ export default class AVChannel extends Duplex {
     fmtCtx.freeContext();
   }
 
-  // Todo: close AU2Segment stream when last stream was processed
+  // Dispetch packets to node-av (a binding of FFMPEG)
   async accumulatePackets(packet:Packet) {
     if (packet.pts < this.segmentDuration * 90000n || packet.isKeyframe !== true) {
       this.oFmtCtx.interleavedWriteFrameSync(packet);// push
