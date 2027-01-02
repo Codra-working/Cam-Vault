@@ -1,10 +1,9 @@
 import {
   Duplex,
   PassThrough,
-  Readable, Transform, Writable,
+  Transform, Writable,
 } from 'node:stream';
 import {
-
   AV_CODEC_ID_H264,
   AVMEDIA_TYPE_VIDEO,
   FFmpegError, FormatContext, IOContext, Packet,
@@ -13,18 +12,16 @@ import {
 } from 'node-av';
 import { Injectable } from '@nestjs/common';
 import * as sdpTransform from 'sdp-transform';
-import { Details } from 'packages/yellowstone/dist';
-import AU2Packet from './utils/muxing';
 
 import { FirstAUHead } from './utils/types/first-auhead';
 import { AccessUnit } from './utils/types/acess-unit';
 import CircularQueue from './utils/CircularQueue';
 /**
- * A WritableStream which Transforms AUs(Frames) to a video segment file.
- * You can access to output streams by referencing internal readableQueue.
- * readableQueue stores a series of Readable.
- * You can access to video segment format by reading Readable.
- * Video segment is stored in MPEG.ts format
+ * A DuplexStream which Transforms AUs(Frames) to a video segment file in MPEG.ts Format.
+ * Note that it provides a transform stream per video segment.
+ * In exact you will receive multiple streams for output if your video can be devided by multiple video segements.
+ * You can receive streams by calling this Readable.Read() method or using a pipe.
+ * Can handle up to single session per instance of this class.
  */
 @Injectable()
 export default class AVChannel extends Duplex {
@@ -42,7 +39,7 @@ export default class AVChannel extends Duplex {
 
   oFmtCtx:FormatContext;
 
-  nextPacket:Packet|null;
+  nextPacket:boolean;
 
   baseAU:AccessUnit;
 
@@ -60,9 +57,11 @@ export default class AVChannel extends Duplex {
 
   manualPushFlag:boolean;
 
+  packet:Packet;
+
   /**
    * Constructor of AU2Segment. *AllowHalfOpen is always false
-   * ObjectedMode is always enbled. if it is false this class would not work
+   * ObjectedMode is always enbled. If it is false this class would not work
    * @param writableOptionsWrapper: Wrapper of WritableOptions
    */
   constructor() {
@@ -88,6 +87,7 @@ export default class AVChannel extends Duplex {
     this.streamIndex = 0;
     this.streamQ = new CircularQueue<Transform>(100);
     this.manualPushFlag = false;
+    this.packet = new Packet();
   }
 
   _read(size: number): void {
@@ -115,7 +115,7 @@ export default class AVChannel extends Duplex {
 
   /**
    * Implamentation of Writable._write()
-   * Frame is passed as chunk.
+   * AcessUnit(Frame) is passed as chunk.
    * @param chunk an object
    * @param encoding not necessory value yet
    * @param callback _write() callback
@@ -130,7 +130,8 @@ export default class AVChannel extends Duplex {
       const relativeTimestamp = this.firstAUFlag
         ? 0n
         : BigInt.asUintN(32, au.timestamp - this.baseTimestamp);
-      const packet = AU2Packet(au, relativeTimestamp, this.streamIndex);
+      const { packet } = this;
+      this.au2Packet(packet, au, relativeTimestamp, this.streamIndex);
       Promise.resolve(1).then(() => {
         this.accumulatePackets(packet)
           .then(
@@ -138,7 +139,9 @@ export default class AVChannel extends Duplex {
             (reason) => {
               callback(reason instanceof Error ? reason : new Error(String(reason)));
             },
-          );
+          ).then(() => {
+            packet.unref();
+          });
       });
     };
     if (this.firstAUFlag) {
@@ -163,6 +166,7 @@ export default class AVChannel extends Duplex {
     try {
       // Todo: flush this.passthrough when final
       this.push(null);
+      this.packet.free();
       this.removeContext(this.oFmtCtx, this.passThrough);
       callback();
     } catch (error) {
@@ -244,7 +248,6 @@ export default class AVChannel extends Duplex {
    * @param context
    */
   removeContext(fmtCtx:FormatContext, psth:PassThrough) {
-    // Todo: throw error when pb is undefined
     psth.end();
     const ioCtx = fmtCtx.pb;
     fmtCtx.pb = null;
@@ -252,16 +255,10 @@ export default class AVChannel extends Duplex {
     fmtCtx.freeContext();
   }
 
-  // Todo: close AU2Segment stream when last stream was processed
+  // Dispetch packets to node-av (a binding of FFMPEG)
   async accumulatePackets(packet:Packet) {
-    if (this.nextPacket) {
-      this.oFmtCtx.writeFrameSync(this.nextPacket);
-      this.nextPacket.free();
-      this.nextPacket = null;
-    }
     if (packet.pts < this.segmentDuration * 90000n || packet.isKeyframe !== true) {
-      this.oFmtCtx.writeFrameSync(packet);// push
-      packet.free();
+      this.oFmtCtx.interleavedWriteFrameSync(packet);// push
     } else { // eof
       const isAUListOK = this.baseAU.packetType === 'key';
       //        && this.workerPool.size < this.maxConcurrentJobs;
@@ -269,21 +266,36 @@ export default class AVChannel extends Duplex {
       // if AUListOK process previous segment
       if (isAUListOK) {
         FFmpegError.throwIfError(
-          this.oFmtCtx.writeFrameSync(null),
+          this.oFmtCtx.interleavedWriteFrameSync(null),
           'Failed to flush packets',
         );
       } else {
         const msg = 'Warning: a Segment is dropped';
         console.error(msg);
       }
+
       // discard AUList
       this.removeContext(this.oFmtCtx, this.passThrough);
-      await this.createPipeLine();
       // pre
+      await this.createPipeLine();
+
       // post
-      this.nextPacket = packet;
       packet.dts = 0n;
       packet.pts = 0n;
+      this.oFmtCtx.interleavedWriteFrameSync(packet);
     }
+  }
+
+  au2Packet(packet:Packet, au:AccessUnit, relativeTimestamp:bigint, streamIndex:number):Packet {
+    packet.alloc();
+    packet.data = au.data;
+    packet.pts = relativeTimestamp;
+    packet.dts = relativeTimestamp;
+    packet.duration = au.durationTicks;
+    packet.isKeyframe = au.packetType === 'key';
+    packet.timeBase = { num: 1, den: 90000 };
+    packet.streamIndex = streamIndex;
+    packet.pos = -1n;
+    return packet;
   }
 }
